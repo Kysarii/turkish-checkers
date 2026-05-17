@@ -1,5 +1,4 @@
 from copy import deepcopy
-from dataclasses import dataclass
 import random
 
 import CheckersEngine
@@ -7,11 +6,11 @@ import minimax.algorithm as minimax_algorithm
 import rl.q_learning_agent as q_learning_agent
 
 
-@dataclass
 class TrainingConfig:
-    episodes: int = 300
-    minimax_depth: int = 2
-    max_half_moves: int = 250
+    def __init__(self, episodes=300, minimax_depth=2, max_half_moves=250):
+        self.episodes = episodes
+        self.minimax_depth = minimax_depth
+        self.max_half_moves = max_half_moves
 
 
 def determine_winner(game_state):

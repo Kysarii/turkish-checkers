@@ -50,7 +50,7 @@ def load_checkpoint(path):
     if not isinstance(payload, dict) or "agent_state" not in payload:
         raise ValueError("Некорректный формат checkpoint-файла.")
 
-    agent = q_learning_agent.QLearningAgent.from_state(payload["agent_state"])
+    agent = q_learning_agent.create_agent_from_state(payload["agent_state"])
     metadata = payload.get("metadata", {})
     metadata["version"] = payload.get("version", CHECKPOINT_VERSION)
     metadata["saved_at"] = payload.get("saved_at")

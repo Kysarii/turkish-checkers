@@ -108,13 +108,13 @@ class QLearningAgent:
             "q_table": self.q_table,
         }
 
-    @classmethod
-    def from_state(cls, state_data):
-        return cls(
-            learning_rate=state_data.get("alpha", 0.2),
-            discount_factor=state_data.get("gamma", 0.95),
-            epsilon=state_data.get("epsilon", 1.0),
-            epsilon_decay=state_data.get("epsilon_decay", 0.995),
-            min_epsilon=state_data.get("min_epsilon", 0.05),
-            q_table=state_data.get("q_table", {}),
-        )
+
+def create_agent_from_state(state_data):
+    return QLearningAgent(
+        learning_rate=state_data.get("alpha", 0.2),
+        discount_factor=state_data.get("gamma", 0.95),
+        epsilon=state_data.get("epsilon", 1.0),
+        epsilon_decay=state_data.get("epsilon_decay", 0.995),
+        min_epsilon=state_data.get("min_epsilon", 0.05),
+        q_table=state_data.get("q_table", {}),
+    )
