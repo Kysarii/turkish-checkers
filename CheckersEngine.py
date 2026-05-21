@@ -100,6 +100,11 @@ class GameState():
                         self.get_piece_moves(r, c, moves)
                     else:
                         self.get_queen_moves(r, c, moves)
+        capture_moves = [move for move in moves if len(move.captured) > 0]
+        if capture_moves:
+            max_captures = max(len(move.captured) for move in capture_moves)
+            return [move for move in capture_moves if len(move.captured) == max_captures]
+
         return moves
 
     '''

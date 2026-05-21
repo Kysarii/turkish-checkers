@@ -6,6 +6,12 @@ import minimax.algorithm as minimax_algorithm
 import rl.q_learning_agent as q_learning_agent
 
 
+POSITION_REWARD_WEIGHT = 0.05
+POSITION_REWARD_LIMIT = 0.25
+QUEEN_REWARD_WEIGHT = 0.75
+PROMOTION_REWARD_WEIGHT = 0.10
+
+
 class TrainingConfig:
     def __init__(self, episodes=300, minimax_depth=2, max_half_moves=250):
         self.episodes = episodes
@@ -34,6 +40,26 @@ def reward_for_black(result):
     if result == "white":
         return -1.0
     return 0.0
+
+
+def clamp_reward(value, min_value, max_value):
+    return max(min_value, min(max_value, value))
+
+
+def evaluate_position_for_black(game_state):
+    score = game_state.black_pieces - game_state.white_pieces
+    score += QUEEN_REWARD_WEIGHT * (game_state.black_queen - game_state.white_queen)
+
+    promotion_score = 0.0
+    for r in range(len(game_state.board)):
+        for c in range(len(game_state.board[r])):
+            piece = game_state.board[r][c]
+            if piece == "bp":
+                promotion_score += r / 7
+            elif piece == "wp":
+                promotion_score -= (7 - r) / 7
+
+    return score + PROMOTION_REWARD_WEIGHT * promotion_score
 
 
 def choose_minimax_move(game_state, depth):
@@ -147,6 +173,7 @@ def train_q_learning_agent(
                 break
 
             state_key = q_learning_agent.build_state_key(game_state)
+            before_score = evaluate_position_for_black(game_state)
             selected_move = learning_agent.select_action(game_state, valid_moves, training=True)
             game_state.make_move(selected_move)
             half_moves += 1
@@ -171,9 +198,17 @@ def train_q_learning_agent(
                 episode_result = determine_winner(game_state)
                 done = episode_result is not None
 
+            after_score = evaluate_position_for_black(game_state)
+            position_reward = clamp_reward(
+                POSITION_REWARD_WEIGHT * (after_score - before_score),
+                -POSITION_REWARD_LIMIT,
+                POSITION_REWARD_LIMIT,
+            )
+
             if done:
-                reward = reward_for_black(episode_result)
+                reward = reward_for_black(episode_result) + position_reward
             else:
+                reward = position_reward
                 next_state_key = q_learning_agent.build_state_key(game_state)
                 next_valid_moves = game_state.get_valid_moves()
 

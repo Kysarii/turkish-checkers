@@ -14,9 +14,12 @@ WIDTH = BOARD_SIZE + PANEL_WIDTH
 HEIGHT = BOARD_SIZE
 DIMENSION = 8
 SQ_SIZE = BOARD_SIZE // DIMENSION
-MAX_FPS = 15
-MENU_FPS = 30
-TRAINING_FPS = 120
+MAX_FPS = 500
+MENU_FPS = 500
+TRAINING_FPS = 500
+AGENT_VS_MINIMAX_DEPTH = 2
+AGENT_VS_MINIMAX_MAX_HALF_MOVES = 300
+AGENT_VS_MINIMAX_MOVE_DELAY_MS = 350
 IMAGES = {}
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CHECKPOINT_DIR = os.path.join(BASE_DIR, "checkpoints")
@@ -26,11 +29,11 @@ TRAINING_PRESETS = {
         "name": "quick",
         "label": "Быстрое (200 эпизодов)",
         "episodes": 200,
-        "learning_rate": 0.20,
-        "discount_factor": 0.95,
-        "epsilon": 1.00,
-        "epsilon_decay": 0.995,
-        "min_epsilon": 0.05,
+        "learning_rate": 0.02,
+        "discount_factor": 0.97,
+        "epsilon": 0.06,
+        "epsilon_decay": 0.9995,
+        "min_epsilon": 0.015,
         "minimax_depth": 2,
         "max_half_moves": 220,
     },
@@ -38,13 +41,13 @@ TRAINING_PRESETS = {
         "name": "balanced",
         "label": "Сбалансированное (700 эпизодов)",
         "episodes": 700,
-        "learning_rate": 0.15,
-        "discount_factor": 0.95,
-        "epsilon": 1.00,
-        "epsilon_decay": 0.998,
-        "min_epsilon": 0.03,
+        "learning_rate": 0.02,
+        "discount_factor": 0.97,
+        "epsilon": 0.06,
+        "epsilon_decay": 0.9995,
+        "min_epsilon": 0.015,
         "minimax_depth": 2,
-        "max_half_moves": 260,
+        "max_half_moves": 220,
     },
     "long": {
         "name": "long",
@@ -57,6 +60,7 @@ TRAINING_PRESETS = {
         "min_epsilon": 0.02,
         "minimax_depth": 2,
         "max_half_moves": 300,
+
     },
 }
 
@@ -312,6 +316,15 @@ def handle_play_mode(screen, clock, background):
     return run_human_vs_agent(screen, clock, background, play_agent)
 
 
+def handle_agent_vs_minimax_mode(screen, clock, background):
+    status, play_agent = choose_checkpoint_agent(screen, clock, "Agent vs Minimax")
+    if status in ("quit", "stop"):
+        return False
+    if status == "back":
+        return True
+    return run_agent_vs_minimax(screen, clock, background, play_agent)
+
+
 def handle_train_mode(screen, clock, background):
     status, learning_agent = choose_learning_agent(screen, clock)
     if status in ("quit", "stop"):
@@ -355,6 +368,7 @@ def main():
     mode_handlers = {
         "play": handle_play_mode,
         "train": handle_train_mode,
+        "agent_vs_minimax": handle_agent_vs_minimax_mode,
     }
 
     while running:
@@ -365,6 +379,7 @@ def main():
             [
                 ("1", "Сыграть против обученного агента", "play"),
                 ("2", "Обучить агента (Q-learning)", "train"),
+                ("3", "Agent vs Minimax", "agent_vs_minimax"),
             ],
             footer="ESC - выход",
         )
@@ -463,6 +478,92 @@ def run_human_vs_agent(screen, clock, background, agent):
         screen.blit(background, (0, 0))
         if game_over:
             draw_text(screen, f"{format_result_text(result)} (ESC - меню, R - заново)")
+
+        clock.tick(MAX_FPS)
+        p.display.flip()
+
+
+def draw_agent_vs_minimax_status(screen, gs, result, half_moves):
+    panel_rect = p.Rect(BOARD_SIZE, 0, PANEL_WIDTH, HEIGHT)
+    p.draw.rect(screen, p.Color("white"), panel_rect)
+    p.draw.rect(screen, p.Color("gray70"), panel_rect, 1)
+
+    status_font = p.font.SysFont("Helvetica", 24, True, False)
+    current_turn = "Minimax" if gs.white_to_move else "Q-agent"
+    lines = [
+        "Агент vs Minimax",
+        "Белые: Minimax",
+        "Черные: Q-agent",
+        f"Глубина Minimax: {AGENT_VS_MINIMAX_DEPTH}",
+        f"Полуходов: {half_moves}",
+    ]
+
+    if result is None:
+        lines.append(f"Ход: {current_turn}")
+    else:
+        lines.append(format_result_text(result))
+
+    lines.extend([
+        "ESC - меню",
+        "R - заново",
+    ])
+
+    for index, line in enumerate(lines):
+        line_surface = status_font.render(line, True, p.Color("black"))
+        screen.blit(line_surface, (BOARD_SIZE + 12, 12 + index * 34))
+
+
+def run_agent_vs_minimax(screen, clock, background, agent):
+    gs = CheckersEngine.GameState()
+    valid_moves = gs.get_valid_moves()
+    half_moves = 0
+    result = None
+    last_move_ticks = 0
+
+    while True:
+        for e in p.event.get():
+            if e.type == p.QUIT:
+                return False
+            if e.type == p.KEYDOWN:
+                if e.key == p.K_ESCAPE:
+                    return True
+                if e.key == p.K_r:
+                    gs = CheckersEngine.GameState()
+                    valid_moves = gs.get_valid_moves()
+                    half_moves = 0
+                    result = None
+                    last_move_ticks = 0
+
+        if result is None:
+            result = resolve_game_result(gs, valid_moves)
+            if result is None and half_moves >= AGENT_VS_MINIMAX_MAX_HALF_MOVES:
+                result = "draw"
+
+        current_ticks = p.time.get_ticks()
+        if (
+            result is None
+            and current_ticks - last_move_ticks >= AGENT_VS_MINIMAX_MOVE_DELAY_MS
+        ):
+            if gs.white_to_move:
+                selected_move = rl_trainer.choose_minimax_move(gs, AGENT_VS_MINIMAX_DEPTH)
+            else:
+                selected_move = agent.select_action(gs, valid_moves, training=False)
+
+            if selected_move is None:
+                result = resolve_game_result(gs, valid_moves)
+            else:
+                gs.make_move(selected_move)
+                half_moves += 1
+                valid_moves = gs.get_valid_moves()
+                result = resolve_game_result(gs, valid_moves)
+                if result is None and half_moves >= AGENT_VS_MINIMAX_MAX_HALF_MOVES:
+                    result = "draw"
+                last_move_ticks = current_ticks
+
+        draw_GameState(background, gs, valid_moves, ())
+        screen.fill(p.Color("white"))
+        screen.blit(background, (0, 0))
+        draw_agent_vs_minimax_status(screen, gs, result, half_moves)
 
         clock.tick(MAX_FPS)
         p.display.flip()
